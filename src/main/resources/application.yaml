@@ -1,0 +1,74 @@
+spring:
+  application:
+    name: auth-gateway
+
+  data:
+    # MongoDB en puerto 27018 para no chocar con el Order Service (27017)
+    mongodb:
+      uri: mongodb://localhost:27018/gatewaydb
+
+    # Redis en puerto 6380 para no chocar con el Product Catalog (6379)
+    redis:
+      host: localhost
+      port: 6380
+
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # Define las rutas - cada ruta redirige peticiones a un microservicio
+          routes:
+
+            # Ruta 1 - Product Catalog API (Proyecto 1)
+            - id: product-catalog          # Nombre único de la ruta
+              uri: http://localhost:8080   # A dónde redirige las peticiones
+              predicates:
+                # Condición: solo redirige si la URL empieza con /api/v1/products
+                - Path=/api/v1/products/**
+              filters:
+                # Agrega un header para que el microservicio sepa que viene del Gateway
+                - AddRequestHeader=X-Gateway-Source, auth-gateway
+
+            # Ruta 2 - Order Service (Proyecto 2)
+            - id: order-service
+              uri: http://localhost:8081
+              predicates:
+                - Path=/api/v1/orders/**
+              filters:
+                - AddRequestHeader=X-Gateway-Source, auth-gateway
+
+          # Filtros que aplican a TODAS las rutas
+          default-filters:
+            # Headers de seguridad en todas las respuestas
+            # nosniff evita que el navegador adivine el tipo de contenido
+            - AddResponseHeader=X-Content-Type-Options, nosniff
+            # DENY evita que la app se muestre en un iframe (protección clickjacking)
+            - AddResponseHeader=X-Frame-Options, DENY
+
+# Puerto 8082 - cada microservicio tiene su propio puerto
+# Proyecto 1 = 8080, Proyecto 2 = 8081, Proyecto 3 = 8082
+server:
+  port: 8082
+
+# Configuración JWT
+jwt:
+  # Clave secreta para firmar y verificar tokens
+  # En producción genera una clave aleatoria de mínimo 256 bits
+  # Nunca la subas a GitHub en texto plano
+  secret: portfolio-secret-key-for-jwt-signing-must-be-very-long-and-secure-2026
+
+  # Tiempo de expiración del access token = 15 minutos
+  # Corto por seguridad - si alguien roba el token, expira pronto
+  expiration: 900000
+
+  # Tiempo de expiración del refresh token = 7 días
+  # Más largo - solo se usa para renovar el access token
+  refresh-expiration: 604800000
+
+# Actuator - endpoints de monitoreo
+management:
+  endpoints:
+    web:
+      exposure:
+        # health = estado de la app, info = información general
+        include: health, info
